@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sound Charts</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sound Charts">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23000'/><path d='M8 18v6M13 12v12M18 8v16M23 15v9' stroke='%23fff' stroke-width='3' stroke-linecap='round'/></svg>">
+<style>
+:root{--bg:#000;--line:#1f1f1f;--raise:#141414;--text:#fff;--dim:#9a9a9a;--up:#4ade80;--down:#f87171;--tag:#25f4ee}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,"SF Pro Text","Segoe UI",Roboto,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:920px;margin:0 auto;padding:max(28px,env(safe-area-inset-top)) 20px 80px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:8px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:40px}
+.status{color:var(--dim);font-size:14px}
+.pill{border:1px solid #333;border-radius:99px;padding:8px 16px;font-size:14px;font-weight:600;white-space:nowrap}
+.pill:hover{border-color:#777}.pill:disabled{opacity:.5;cursor:default}
+.tabs{display:flex;gap:28px;margin:28px 0 8px}
+.tabs button{padding:0 0 4px;font-size:clamp(26px,6vw,44px);line-height:1.1;font-weight:750;letter-spacing:-.03em;color:#5c5c5c;text-align:left}
+.tabs button:hover{color:#999}.tabs [aria-selected=true]{color:#fff}
+.note{color:var(--dim);font-size:14px;max-width:62ch;min-height:20px}
+.bar{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;flex-wrap:wrap;gap:8px;padding:16px 0 12px;border-bottom:1px solid var(--line)}
+.bar .pill[aria-pressed=true]{background:#fff;color:#000;border-color:#fff}
+.bar input{flex:1 1 170px;min-width:0;background:var(--raise);border:1px solid transparent;border-radius:99px;padding:8px 16px;font-size:16px;outline-offset:0}
+.bar input::placeholder{color:var(--dim)}
+ol{list-style:none;padding:0}
+li{border-bottom:1px solid var(--line)}
+.row{display:grid;grid-template-columns:44px 56px minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:12px 0}
+.rank{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;text-align:right;line-height:1.1}
+.move{display:block;font-size:12px;font-weight:600;color:var(--dim);margin-top:2px}.up{color:var(--up)}.down{color:var(--down)}
+.cover{width:56px;height:56px;border-radius:8px;background:var(--raise);object-fit:cover;display:block}
+.name{font-weight:650;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+a.name:hover{text-decoration:underline;text-underline-offset:3px}
+.by{color:var(--dim);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{color:var(--tag);font-weight:600}
+.num{text-align:right;font-size:14px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.num b{display:block;color:#fff;font-size:16px;font-weight:650}
+.go{display:flex;gap:8px}
+.empty{padding:48px 0;color:var(--dim)}
+footer{color:var(--dim);font-size:13px;margin-top:28px;max-width:70ch}
+footer p+p{margin-top:8px}
+@media(max-width:640px){
+ .row{grid-template-columns:32px 48px minmax(0,1fr) auto;gap:4px 12px}
+ .rank{font-size:17px;text-align:left}.cover{width:48px;height:48px}
+ .num{grid-column:3;grid-row:2;text-align:left}.num b{display:inline;font-size:14px}
+ .rank,.cover,.go{grid-row:1/3}.go{grid-column:4}
+ .go .watch{display:none}
+ .tabs{gap:20px}
+ .car .go{grid-column:3/5;grid-row:3;margin-top:8px}.car .go .pill{padding:8px 14px}.car .rank,.car .cover{align-self:start}.car .rank{padding-top:12px}
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><p class="status" id="status" role="status"></p><button class="pill" id="refresh" hidden>Refresh</button></div>
+  <div class="tabs" role="tablist"><button role="tab" data-tab="tiktok">TikTok</button><button role="tab" data-tab="global">Global</button><button role="tab" data-tab="cars">Car edits</button></div>
+  <p class="note" id="note"></p>
+  <div class="bar" id="bar"></div>
+  <ol id="list"></ol>
+  <footer id="foot"></footer>
+</main>
+<script src="data.js"></script>
+<script>
+const D = window.SOUND_DATA || {}, $ = s => document.querySelector(s);
+const SOURCES = {spotify:'Spotify', apple:'Apple Music', youtube:'YouTube', shazam:'Shazam'};
+const KINDS = {all:'All', original:'TikTok originals', song:'Songs'};
+const USED = {any:'All', lately:'Used lately'};
+const st = {tab:'tiktok', kind:'all', source:'spotify', used:'any', q:''};
+// Each tab: its filter buttons and which part of the state they change
+const TABS = {tiktok:[KINDS, 'kind'], global:[SOURCES, 'source'], cars:[USED, 'used']};
+{ const [t, x] = location.hash.slice(1).split('/');
+  if (TABS[t]) { st.tab = t; if (TABS[t][0][x]) st[TABS[t][1]] = x } }
+
+const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k in e ? e[k] = v : e.setAttribute(k, v);
+  e.append(...kids.filter(k => k != null)); return e };
+const short = n => n >= 1e6 ? (n / 1e6).toFixed(n < 1e7 ? 1 : 0).replace('.0', '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n < 1e4 ? 1 : 0).replace('.0', '') + 'K' : String(n);
+const ago = t => { const m = Math.round((Date.now() / 1000 - t) / 60);
+  return m < 2 ? 'just now' : m < 60 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago' };
+const link = (url, cls, ...kids) => el('a', {href:url, target:'_blank', rel:'noopener', className:cls}, ...kids);
+// "original sound" in any language says nothing, so the creator's name becomes the title
+const GENERIC = /^(original (sound|audio)|son original|sonido original|som original|áudio original|suono originale|audio originale|originalton|оригинальный звук|оригінальний (звук|аудіозапис)|oryginalny dźwięk|オリジナル楽曲|origineel geluid|orijinal ses|suara asli|الصوت الأصلي|nhạc nền|เสียงต้นฉบับ|오리지널 사운드|原聲|原声)/i;
+const nameOf = s => s.original && GENERIC.test(s.title) ? s.author : s.title;
+
+function move(s) {
+  if (st.tab === 'cars') return null;
+  if (st.tab === 'tiktok') {
+    if (!D.tiktok.compared) return null;
+    if (!s.was) return el('span', {className:'move up'}, 'New');
+    const d = s.was - s.rank;
+    return d ? el('span', {className:'move ' + (d > 0 ? 'up' : 'down')}, (d > 0 ? '▲ ' : '▼ ') + Math.abs(d)) : null;
+  }
+  const m = /^([+-])(\d+)$/.exec(s.move || '');
+  if (m) return el('span', {className:'move ' + (m[1] === '+' ? 'up' : 'down')}, (m[1] === '+' ? '▲ ' : '▼ ') + m[2]);
+  return /new|re/i.test(s.move || '') ? el('span', {className:'move up'}, 'New') : null;
+}
+function carRow(s) {
+  const btn = (url, text, title) => { const a = link(url, 'pill', text); a.title = title; return a };
+  return el('li', {}, el('div', {className:'row car'}, el('div', {className:'rank'}, String(s.rank)), cover(s),
+    el('div', {}, link(s.url, 'name', s.title), el('p', {className:'by'}, s.artist + (s.bpm ? ' · ' + s.bpm + ' BPM' : ''))),
+    el('div', {className:'num'}, el('b', {}, short(s.plays)), ' views in car videos'),
+    el('div', {className:'go'}, btn(s.watch, 'Watch', 'Most viewed car video found with this song'), btn(s.url, 'Sound', 'The sound on TikTok'), btn(s.spotify, 'Spotify', 'Find the song on Spotify'))));
+}
+const cover = s => s.cover ? el('img', {className:'cover', src:s.cover, alt:'', loading:'lazy', referrerPolicy:'no-referrer', onerror() { this.replaceWith(el('div', {className:'cover'})) }}) : el('div', {className:'cover'});
+function row(s) {
+  if (st.tab === 'cars') return carRow(s);
+  const tt = st.tab === 'tiktok', name = tt ? nameOf(s) : s.title;
+  const by = tt ? el('p', {className:'by'}, s.original ? el('span', {className:'tag'}, name === s.author ? 'TikTok original sound' : 'TikTok original') : 'Song', name === s.author ? '' : ' · ' + s.author)
+                : s.artist ? el('p', {className:'by'}, s.artist) : null;
+  const num = tt ? el('div', {className:'num'}, el('b', {}, short(s.videos)), s.gain ? ` videos, +${short(s.gain)} a day` : ' videos')
+    : (() => { const [n, unit] = (s.count || '').split(' '); return n ? el('div', {className:'num'}, el('b', {}, short(+n.replace(/,/g, ''))), ' ' + unit) : el('div', {className:'num'}) })();
+  const go = el('div', {className:'go'});
+  const li = el('li');
+  if (tt && s.clips.length) { const w = link(s.clips[0].url, 'pill watch', 'Watch'); w.title = 'Most viewed video with this sound'; go.append(w) }
+  go.append(link(s.url, 'pill', 'Open'));
+  li.append(el('div', {className:'row'}, el('div', {className:'rank'}, String(s.rank), move(s)), cover(s),
+    el('div', {}, link(s.url, 'name', name), by), num, go));
+  return li;
+}
+function draw() {
+  const tt = st.tab === 'tiktok', cars = st.tab === 'cars', part = tt ? D.tiktok : cars ? D.cars : D.charts?.[st.source], q = st.q.trim().toLowerCase();
+  document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === st.tab));
+  $('#status').textContent = part ? 'Updated ' + ago(part.updated) + (D.errors?.[st.tab === 'global' ? st.source : st.tab] ? ' (last refresh failed, showing the previous list)' : '') : '';
+  $('#note').textContent = tt ? 'What people are making videos with right now, read directly from TikTok.' : cars ? 'Well-known songs people put on car videos on TikTok. No memes, no AI tracks.' : {spotify:'Most streamed songs worldwide on Spotify, daily.', apple:'Most played songs worldwide on Apple Music, daily.', youtube:'Most viewed music videos worldwide in the past 24 hours.', shazam:'Most identified songs worldwide on Shazam. Links open Apple Music.'}[st.source];
+  document.querySelectorAll('#bar .pill').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === st[TABS[st.tab][1]]));
+  let list = tt ? part?.sounds : part?.songs;
+  if (tt && st.kind !== 'all') list = list?.filter(s => s.original === (st.kind === 'original'));
+  if (cars && st.used === 'lately') list = list?.filter(s => Date.now() / 1000 - s.newest < 60 * 86400);
+  if (q) list = list?.filter(s => (s.title + ' ' + (s.artist || s.author || '')).toLowerCase().includes(q));
+  $('#list').replaceChildren(...(list || []).map(row));
+  if (!list?.length) $('#list').append(el('li', {className:'empty'}, !part ? 'No data yet. Press Refresh to collect the charts.' : 'Nothing matches. Clear the search or pick another filter.'));
+  $('#foot').replaceChildren(...(tt ? [
+    el('p', {}, `TikTok no longer publishes an official public top 100. This ranking is calculated from TikTok’s own sound pages: how many videos use a sound, and how many of its top videos are from the last 7 and 30 days.${part ? ` ${part.read} sounds were checked.` : ''}`),
+    el('p', {}, 'Growth per day appears once there are two readings at least 18 hours apart.')]
+    : cars ? [el('p', {}, 'Taken from car edit videos on TikTok. A song only gets in if it and its artist are widely known, measured by Deezer’s popularity data. Views count only the car videos found here. “Used lately” means a car video from the last 60 days.')]
+    : [el('p', {}, 'Chart tables from ', link('https://kworb.net/', '', 'kworb.net'), '. Links and artwork from Spotify, Apple and YouTube.')]));
+  history.replaceState(null, '', '#' + st.tab + '/' + st[TABS[st.tab][1]]);
+}
+function bar() {
+  const [options, field] = TABS[st.tab];
+  $('#bar').replaceChildren(...Object.entries(options).map(([v, label]) => { const b = el('button', {className:'pill', onclick() { st[field] = v; draw(); if (scrollY > $('#bar').offsetTop) scrollTo(0, $('#note').offsetTop) }}, label); b.dataset.v = v; return b }),
+    el('input', {type:'search', placeholder:'Search', ariaLabel:'Search this list', value:st.q, oninput() { st.q = this.value; draw() }}));
+}
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { st.tab = b.dataset.tab; st.q = ''; bar(); draw() });
+bar(); draw();
+
+// The refresh button only works while the local server is running
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+  const btn = $('#refresh'); btn.hidden = false;
+  let was = false;
+  const poll = async () => {
+    let s; try { s = await (await fetch('/api/status')).json() } catch { btn.textContent = 'Refresh'; btn.disabled = false; return setTimeout(poll, 60000) }
+    if (was && !s.running) return location.reload();
+    was = s.running; btn.disabled = s.running; btn.textContent = s.running ? 'Refreshing…' : 'Refresh';
+    if (s.running) $('#status').textContent = 'Reading TikTok and the global charts. This takes a few minutes.';
+    setTimeout(poll, s.running ? 3000 : 60000);
+  };
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try { await fetch('/api/refresh', {method:'POST', headers:{'X-Sound-Charts':'1'}}); was = true; btn.textContent = 'Refreshing…'; $('#status').textContent = 'Reading TikTok and the global charts. This takes a few minutes.' }
+    catch { btn.disabled = false; $('#status').textContent = 'The local server is not running. Start “Sound Charts.bat” again.' }
+  };
+  poll();
+}
+</script>
+</body>
+</html>
